@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>勤怠の申請</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f7f9; color: #1d2530;
+    font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif; }
+  main { text-align: center; padding: 24px; line-height: 1.8; }
+  .spin { width: 32px; height: 32px; margin: 0 auto 16px; border: 3px solid #d9dfe7; border-top-color: #335d94; border-radius: 50%; animation: r 1s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+  a { display: inline-block; margin-top: 12px; padding: 10px 20px; border-radius: 6px; background: #335d94; color: #fff; text-decoration: none; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="spin" id="spin"></div>
+  <div id="msg" role="status">画面を開いています…</div>
+  <a id="alt" hidden>ログインIDで開く</a>
+</main>
+<form id="go" method="post" hidden><input type="hidden" name="id_token" id="tok"></form>
+
+<script>
+  // LIFFを作り直したとき・勤怠システムのURLが変わったときは、ここを書き換える
+  const LIFF_ID = '2013436684-vMGoa4G1';
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbz-AcR5ddhVut1xznEL56kYxsiTkvL3cnZV9GCXtHaRBs5UtLue8ZkgnKwhUy6O_Ps3/exec';
+</script>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+  const el = id => document.getElementById(id);
+
+  // 時間外（?form=ot）か休暇（?form=leave）か。どちらでもなければ個人ページ
+  function target() {
+    const f = new URLSearchParams(location.search).get('form');
+    return GAS_URL + (f === 'ot' || f === 'leave' ? '?form=' + f : '');
+  }
+  function fail(text) {
+    el('spin').hidden = true;
+    el('msg').textContent = text;
+    el('alt').href = target();
+    el('alt').hidden = false;
+  }
+
+  (async () => {
+    try {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      const token = liff.getIDToken();
+      const info = liff.getDecodedIDToken();
+      // LINEの外で開くと古い確認情報が残ることがあるので、1回だけ取り直す
+      if (!token || !info || info.exp * 1000 < Date.now() + 60000) {
+        if (sessionStorage.getItem('retry')) { sessionStorage.removeItem('retry'); throw new Error('no valid id token'); }
+        sessionStorage.setItem('retry', '1');
+        liff.logout();
+        if (liff.isInClient()) location.reload(); else liff.login({ redirectUri: location.href });
+        return;
+      }
+      sessionStorage.removeItem('retry');
+      el('tok').value = token;
+      el('go').action = target();
+      el('go').submit();
+    } catch (e) {
+      console.error(e);
+      fail('LINEの確認ができませんでした。LINEから開き直すか、下のボタンからログインしてください。');
+    }
+  })();
+</script>
+</body>
+</html>
